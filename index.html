@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Count Trainer</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/hammer.js/2.0.8/hammer.min.js"></script>
+    <style>
+        :root { --bg: #1a1a1a; --card: #ffffff; --pos: #4caf50; --neg: #f44336; --neu: #2196f3; }
+        body { background: var(--bg); color: white; font-family: sans-serif; margin: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; height: 100vh; }
+        #stats { margin-top: 20px; font-size: 1.2rem; }
+        #card-container { position: relative; width: 300px; height: 420px; margin-top: 50px; perspective: 1000px; }
+        .card { position: absolute; width: 100%; height: 100%; background: var(--card); border-radius: 15px; display: flex; justify-content: center; align-items: center; font-size: 5rem; font-weight: bold; color: black; box-shadow: 0 10px 20px rgba(0,0,0,0.5); touch-action: none; transition: transform 0.1s ease-out; }
+        .red-suit { color: #d40000; }
+        #overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 100; }
+        input { font-size: 2rem; width: 80px; text-align: center; margin: 20px; border-radius: 8px; border: none; }
+        button { padding: 10px 20px; font-size: 1.2rem; background: var(--neu); color: white; border: none; border-radius: 5px; }
+        .hint { font-size: 0.8rem; margin-top: 40px; color: #666; }
+    </style>
+</head>
+<body>
+
+    <div id="stats">Cards: <span id="card-count">0</span></div>
+
+    <div id="card-container">
+        </div>
+
+    <div class="hint">Left (+1) | Right (-1) | Down (0)</div>
+
+    <div id="overlay">
+        <h2>What's the Count?</h2>
+        <input type="number" id="user-guess" pattern="[0-9]*">
+        <button onclick="checkCount()">Verify</button>
+        <p id="feedback"></p>
+    </div>
+
+<script>
+    const suits = ['♠', '♣', '♥', '♦'];
+    const values = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
+    let deck = [];
+    let runningCount = 0;
+    let cardsSeen = 0;
+    const checkInterval = 10; // Check every 10 cards
+
+    function createDeck(numDecks = 1) {
+        deck = [];
+        for(let i=0; i<numDecks; i++) {
+            values.forEach(v => suits.forEach(s => deck.push({v, s})));
+        }
+        deck.sort(() => Math.random() - 0.5);
+    }
+
+    function getCardValue(v) {
+        if (['2','3','4','5','6'].includes(v)) return 1;
+        if (['10','J','Q','K','A'].includes(v)) return -1;
+        return 0;
+    }
+
+    function spawnCard() {
+        if (deck.length === 0) { alert("Deck finished!"); return; }
+        const cardData = deck.pop();
+        const cardEl = document.createElement('div');
+        cardEl.className = 'card';
+        if (cardData.s === '♥' || cardData.s === '♦') cardEl.classList.add('red-suit');
+        cardEl.innerHTML = `${cardData.v}<br>${cardData.s}`;
+        document.getElementById('card-container').appendChild(cardEl);
+
+        const mc = new Hammer(cardEl);
+        mc.on("pan", (ev) => {
+            cardEl.style.transform = `translate(${ev.deltaX}px, ${ev.deltaY}px) rotate(${ev.deltaX/20}deg)`;
+        });
+
+        mc.on("panend", (ev) => {
+            const threshold = 120;
+            const correctValue = getCardValue(cardData.v);
+            
+            if (ev.deltaX < -threshold) handleSwipe(cardEl, 1, 'left');
+            else if (ev.deltaX > threshold) handleSwipe(cardEl, -1, 'right');
+            else if (ev.deltaY > threshold) handleSwipe(cardEl, 0, 'down');
+            else cardEl.style.transform = ''; // Snap back
+        });
+    }
+
+    function handleSwipe(el, val, dir) {
+        el.style.transition = '0.4s';
+        el.style.transform = dir === 'down' ? 'translateY(1000px)' : `translateX(${dir === 'left' ? -1000 : 1000}px)`;
+        
+        runningCount += val;
+        cardsSeen++;
+        document.getElementById('card-count').innerText = cardsSeen;
+
+        setTimeout(() => {
+            el.remove();
+            if (cardsSeen % checkInterval === 0) showCheck();
+            else spawnCard();
+        }, 300);
+    }
+
+    function showCheck() {
+        document.getElementById('overlay').style.display = 'flex';
+        document.getElementById('user-guess').focus();
+    }
+
+    function checkCount() {
+        const guess = parseInt(document.getElementById('user-guess').value);
+        const feedback = document.getElementById('feedback');
+        if (guess === runningCount) {
+            feedback.style.color = 'var(--pos)';
+            feedback.innerText = "Correct! Stay Sharp.";
+            setTimeout(() => {
+                document.getElementById('overlay').style.display = 'none';
+                document.getElementById('user-guess').value = '';
+                feedback.innerText = '';
+                spawnCard();
+            }, 1000);
+        } else {
+            feedback.style.color = 'var(--neg)';
+            feedback.innerText = `Wrong. Count was ${runningCount}.`;
+            runningCount = 0; // Optional: Reset on fail?
+        }
+    }
+
+    createDeck(2);
+    spawnCard();
+</script>
+</body>
+</html>
